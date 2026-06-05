@@ -20,6 +20,11 @@ db_path: /var/cache/cull/db/cull.db
 scan_interval: 10m
 worker_count: 4
 
+# Extra directory names to skip while scanning. Synology DSM folders (@eaDir,
+# #recycle, #snapshot, ...) are ALWAYS skipped automatically; list any additional
+# names here. Also settable via CULL_IGNORE_DIRS=a,b,c
+ignore_dirs: []
+
 # Optional single-user auth. Leave disabled for a trusted LAN, or set a token.
 auth:
   enabled: false

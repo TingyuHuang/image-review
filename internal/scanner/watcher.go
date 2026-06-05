@@ -91,7 +91,7 @@ func (s *Scanner) addRecursive(w *fsnotify.Watcher, root string) {
 			return nil
 		}
 		if d.IsDir() {
-			if s.rejectedRoot != "" && pathWithin(path, s.rejectedRoot) {
+			if s.skipDir(path, d.Name(), root) {
 				return filepath.SkipDir
 			}
 			_ = w.Add(path)

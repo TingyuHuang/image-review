@@ -28,6 +28,10 @@ type Config struct {
 	ScanInterval time.Duration `yaml:"scan_interval"`
 	WorkerCount  int           `yaml:"worker_count"`
 
+	// IgnoreDirs adds directory names to skip while scanning, on top of the
+	// built-in defaults (which already cover Synology DSM folders like @eaDir).
+	IgnoreDirs []string `yaml:"ignore_dirs"`
+
 	Auth struct {
 		Enabled      bool   `yaml:"enabled"`
 		PasswordHash string `yaml:"password_hash"`
@@ -107,6 +111,9 @@ func applyEnv(c *Config) {
 	}
 	if v := os.Getenv("CULL_SOURCES"); v != "" {
 		c.Sources = splitAndTrim(v)
+	}
+	if v := os.Getenv("CULL_IGNORE_DIRS"); v != "" {
+		c.IgnoreDirs = splitAndTrim(v)
 	}
 	if v := os.Getenv("CULL_TOKEN"); v != "" {
 		c.Auth.Token = v

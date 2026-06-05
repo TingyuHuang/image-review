@@ -14,11 +14,16 @@ import (
 
 const execTimeout = 60 * time.Second
 
-// processRaw extracts the embedded preview JPEG from a RAW file (fast path) via
-// exiftool, then thumbnails that. Falls back to unsupported if no tool present.
+// processRaw extracts the embedded preview JPEG from a RAW file (fast path —
+// every Sony ARW / Canon CR2 / Nikon NEF carries one) and thumbnails that.
+// Falls back to unsupported when no extractor is available.
 func (t *Thumbnailer) processRaw(p *domain.Photo) Result {
-	if !t.tools.HasExifTool {
-		return Result{Status: domain.ThumbUnsupported, Err: "exiftool not available for RAW preview"}
+	if t.rawPreview == nil {
+		return Result{Status: domain.ThumbUnsupported, Err: "no RAW preview extractor (install exiftool/libraw)"}
+	}
+	data, err := t.rawPreview(p.AbsPath)
+	if err != nil {
+		return Result{Status: domain.ThumbUnsupported, Err: fmt.Sprintf("RAW preview: %v", err)}
 	}
 	tmp, err := os.CreateTemp("", "cull-raw-*.jpg")
 	if err != nil {
@@ -27,28 +32,27 @@ func (t *Thumbnailer) processRaw(p *domain.Photo) Result {
 	tmpPath := tmp.Name()
 	tmp.Close()
 	defer os.Remove(tmpPath)
-
-	ctx, cancel := context.WithTimeout(context.Background(), execTimeout)
-	defer cancel()
-	// Try the largest embedded preview, then fall back to thumbnail.
-	extracted := false
-	for _, tag := range []string{"-JpgFromRaw", "-PreviewImage", "-ThumbnailImage"} {
-		cmd := exec.CommandContext(ctx, t.tools.ExifTool, "-b", tag, p.AbsPath)
-		out, err := cmd.Output()
-		if err == nil && len(out) > 1000 {
-			if err := os.WriteFile(tmpPath, out, 0o644); err == nil {
-				extracted = true
-				break
-			}
-		}
-	}
-	if !extracted {
-		return Result{Status: domain.ThumbUnsupported, Err: "no embedded preview in RAW"}
+	if err := os.WriteFile(tmpPath, data, 0o644); err != nil {
+		return Result{Status: domain.ThumbError, Err: err.Error()}
 	}
 	res := t.processImage(p, tmpPath)
 	// Enrich with EXIF (RAW originals carry the real capture metadata).
 	t.enrichExif(p, &res)
 	return res
+}
+
+// exiftoolRawPreview pulls the largest embedded preview JPEG out of a RAW file,
+// trying the full-size preview first and falling back to smaller thumbnails.
+func (t *Thumbnailer) exiftoolRawPreview(absPath string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), execTimeout)
+	defer cancel()
+	for _, tag := range []string{"-JpgFromRaw", "-PreviewImage", "-ThumbnailImage"} {
+		out, err := exec.CommandContext(ctx, t.tools.ExifTool, "-b", tag, absPath).Output()
+		if err == nil && len(out) > 1000 {
+			return out, nil
+		}
+	}
+	return nil, fmt.Errorf("no embedded preview found")
 }
 
 // processHEIC converts HEIC to an intermediate JPEG via ffmpeg, then thumbnails.

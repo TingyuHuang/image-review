@@ -35,18 +35,40 @@ type Tools struct {
 	HasExifTool bool
 }
 
+// toolDirs are extra locations searched when a tool isn't on PATH. These cover
+// Synology DSM packages (Media Server / ffmpeg) and Entware (/opt/bin), where
+// the daemon's PATH often doesn't include the installed binaries.
+var toolDirs = []string{
+	"/opt/bin",       // Entware
+	"/usr/local/bin", // common manual install
+	"/var/packages/ffmpeg/target/bin",
+	"/var/packages/ffmpeg6/target/bin",
+	"/var/packages/CodecPack/target/bin",
+	"/var/packages/MediaServer/target/bin",
+}
+
+// resolveTool locates a binary by name on PATH, falling back to known DSM/Entware
+// directories. Absolute paths are honored as-is.
+func resolveTool(name string) (string, bool) {
+	if p, err := exec.LookPath(name); err == nil {
+		return p, true
+	}
+	base := filepath.Base(name)
+	for _, dir := range toolDirs {
+		cand := filepath.Join(dir, base)
+		if fi, err := os.Stat(cand); err == nil && !fi.IsDir() {
+			return cand, true
+		}
+	}
+	return name, false
+}
+
 // DetectTools resolves and feature-detects the configured external binaries.
 func DetectTools(ffmpeg, ffprobe, exiftool string) Tools {
-	t := Tools{FFmpeg: ffmpeg, FFprobe: ffprobe, ExifTool: exiftool}
-	if p, err := exec.LookPath(ffmpeg); err == nil {
-		t.FFmpeg, t.HasFFmpeg = p, true
-	}
-	if p, err := exec.LookPath(ffprobe); err == nil {
-		t.FFprobe, t.HasFFprobe = p, true
-	}
-	if p, err := exec.LookPath(exiftool); err == nil {
-		t.ExifTool, t.HasExifTool = p, true
-	}
+	t := Tools{}
+	t.FFmpeg, t.HasFFmpeg = resolveTool(ffmpeg)
+	t.FFprobe, t.HasFFprobe = resolveTool(ffprobe)
+	t.ExifTool, t.HasExifTool = resolveTool(exiftool)
 	return t
 }
 
@@ -77,11 +99,18 @@ type thumbOut struct {
 type Thumbnailer struct {
 	cacheDir string
 	tools    Tools
+	// rawPreview extracts an embedded preview JPEG from a RAW file (e.g. Sony ARW).
+	// Defaults to exiftool; injectable for testing. nil means RAW is unsupported.
+	rawPreview func(absPath string) ([]byte, error)
 }
 
 // NewThumbnailer returns a Thumbnailer writing thumbs under cacheDir/thumbs.
 func NewThumbnailer(cacheDir string, tools Tools) *Thumbnailer {
-	return &Thumbnailer{cacheDir: filepath.Join(cacheDir, "thumbs"), tools: tools}
+	t := &Thumbnailer{cacheDir: filepath.Join(cacheDir, "thumbs"), tools: tools}
+	if tools.HasExifTool {
+		t.rawPreview = t.exiftoolRawPreview
+	}
+	return t
 }
 
 // Process generates thumbnails + metadata for a photo based on its media type.

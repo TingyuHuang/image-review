@@ -14,18 +14,69 @@ import (
 	"github.com/tingyuhuang/image-review/internal/store"
 )
 
+// defaultIgnoreDirs are directory names that must never be scanned. Several are
+// created by Synology DSM (a modified Linux): @eaDir holds DSM's own thumbnail
+// and metadata caches, #recycle is the per-share recycle bin, and #snapshot /
+// #sharesnap are Btrfs snapshot mounts. Indexing these would flood the library
+// with Synology-generated thumbnails.
+var defaultIgnoreDirs = []string{
+	"@eaDir",                    // Synology thumbnail/metadata cache
+	"#recycle",                  // Synology recycle bin
+	"#snapshot", "#sharesnap",   // Synology snapshots
+	"@tmp", "@sharebin",         // Synology temp / share trash
+	".SynologyWorkingDirectory", // Synology working dir
+	"lost+found",                // ext/btrfs fsck dir
+}
+
 // Scanner walks configured sources and upserts discovered photos.
 type Scanner struct {
 	st           *store.Store
 	log          *slog.Logger
 	rejectedRoot string
+	ignore       map[string]bool
 	// notify is called with a photo id whenever a new/changed photo needs thumbnailing.
 	notify func(id int64)
 }
 
-// New returns a Scanner. notify may be nil.
-func New(st *store.Store, rejectedRoot string, log *slog.Logger, notify func(id int64)) *Scanner {
-	return &Scanner{st: st, log: log, rejectedRoot: rejectedRoot, notify: notify}
+// New returns a Scanner. ignoreExtra adds directory names to skip on top of the
+// built-in defaults (e.g. Synology system folders). notify may be nil.
+func New(st *store.Store, rejectedRoot string, ignoreExtra []string, log *slog.Logger, notify func(id int64)) *Scanner {
+	ignore := make(map[string]bool, len(defaultIgnoreDirs)+len(ignoreExtra))
+	for _, d := range defaultIgnoreDirs {
+		ignore[d] = true
+	}
+	for _, d := range ignoreExtra {
+		if d != "" {
+			ignore[d] = true
+		}
+	}
+	return &Scanner{st: st, log: log, rejectedRoot: rejectedRoot, ignore: ignore, notify: notify}
+}
+
+// skipDir reports whether a directory should not be descended into.
+func (s *Scanner) skipDir(path, name, root string) bool {
+	if s.rejectedRoot != "" && pathWithin(path, s.rejectedRoot) {
+		return true
+	}
+	if s.ignore[name] {
+		return true
+	}
+	return strings.HasPrefix(name, ".") && path != root
+}
+
+// inIgnoredDir reports whether any parent directory of path is ignored. Used as
+// a safety net for filesystem events that target files inside e.g. @eaDir.
+func (s *Scanner) inIgnoredDir(path string) bool {
+	for p := filepath.Dir(path); ; {
+		if s.ignore[filepath.Base(p)] {
+			return true
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return false
+		}
+		p = parent
+	}
 }
 
 // ScanSource walks one source root and upserts every supported media file.
@@ -37,11 +88,7 @@ func (s *Scanner) ScanSource(src domain.Source) error {
 			return nil // keep going
 		}
 		if d.IsDir() {
-			// Never descend into the rejected holding directory.
-			if s.rejectedRoot != "" && pathWithin(path, s.rejectedRoot) {
-				return filepath.SkipDir
-			}
-			if strings.HasPrefix(d.Name(), ".") && path != root {
+			if s.skipDir(path, d.Name(), root) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -66,6 +113,10 @@ func pathWithin(path, root string) bool {
 }
 
 func (s *Scanner) upsert(src domain.Source, path string, d os.DirEntry) error {
+	// Safety net: never index files living under an ignored directory.
+	if s.inIgnoredDir(path) {
+		return nil
+	}
 	info, err := d.Info()
 	if err != nil {
 		return err

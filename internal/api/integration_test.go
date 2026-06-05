@@ -111,7 +111,7 @@ func setupServer(t *testing.T) (http.Handler, *store.Store, string, string) {
 
 	srcID, _ := st.UpsertSource("inbox", inbox, "inbox")
 	_, _ = st.UpsertSource("rejected", rejected, "rejected")
-	sc := scanner.New(st, rejected, log, nil)
+	sc := scanner.New(st, rejected, nil, log, nil)
 	if err := sc.ScanSource(domain.Source{ID: srcID, RootPath: inbox, Kind: "inbox"}); err != nil {
 		t.Fatal(err)
 	}

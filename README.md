@@ -38,6 +38,15 @@ cd deploy && docker compose up --build
 
 systemd 自架見 `deploy/culld.service`。
 
+### Synology DSM
+
+支援 Synology NAS（改過的 Linux）：掃描時自動略過 DSM 的 `@eaDir` / `#recycle` / `#snapshot` 等系統目錄、提供 amd64/arm64/armv7 純靜態 binary、並會在 Entware (`/opt/bin`) 與 DSM 套件路徑自動尋找 ffmpeg/exiftool。完整步驟（Container Manager 與任務排程器兩種方式）見 **[deploy/synology.md](deploy/synology.md)**。
+
+```bash
+make build-all          # 產生 bin/culld-linux-{amd64,arm64,armv7}
+make docker-multiarch   # 多架構映像給 Container Manager
+```
+
 ## 鍵盤快捷（在單張放大檢視）
 
 `K`/`P` 保留 · `S`/`空白` 略過 · `X`/`Del` 移除 · `←`/`→` 換張 · `Enter` 放大 · `U` 復原

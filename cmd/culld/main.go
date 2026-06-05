@@ -95,7 +95,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 		return err
 	}
 
-	sc := scanner.New(st, cfg.RejectedRoot, log, pool.Enqueue)
+	sc := scanner.New(st, cfg.RejectedRoot, cfg.IgnoreDirs, log, pool.Enqueue)
 
 	// Initial scan, then start watcher + backfill any pending thumbnails.
 	go func() {
