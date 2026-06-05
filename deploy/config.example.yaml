@@ -1,0 +1,48 @@
+# cull — example configuration. Copy to config.yaml and edit.
+
+# Address the web UI + API listen on.
+listen_addr: "0.0.0.0:8080"
+
+# Inbox directories to scan for photos (read-mostly).
+sources:
+  - /photos/inbox
+
+# Where rejected ("remove"d) files are MOVED to. They are never deleted by the
+# service; you delete them manually when ready. Keep this on the SAME filesystem
+# as the sources so moves are atomic.
+rejected_root: /photos/_rejected
+
+# Thumbnail cache + database location.
+cache_dir: /var/cache/cull
+db_path: /var/cache/cull/db/cull.db
+
+# Background scan/thumbnail settings.
+scan_interval: 10m
+worker_count: 4
+
+# Extra directory names to skip while scanning. Synology DSM folders (@eaDir,
+# #recycle, #snapshot, ...) are ALWAYS skipped automatically; list any additional
+# names here. Also settable via CULL_IGNORE_DIRS=a,b,c
+ignore_dirs: []
+
+# Optional single-user auth. Leave disabled for a trusted LAN, or set a token.
+auth:
+  enabled: false
+  token: ""           # static bearer token; or set password_hash below
+  password_hash: ""   # bcrypt hash; generate with: culld is not required — any bcrypt tool
+
+move:
+  same_fs_required: false  # set true to refuse non-atomic cross-filesystem moves
+  move_sidecars: true      # move .xmp/.aae companions with the photo
+  allow_trash_delete: false # the service never deletes; keep false
+
+similarity:
+  threshold: 10       # max pHash Hamming distance (0-64) to call two photos similar
+  burst_window: 3s    # group same-camera shots taken within this window
+
+# External tools for RAW/HEIC/video previews. The Go core is CGO-free and shells
+# out to these; if missing, those formats show an "unsupported" placeholder.
+tools:
+  ffmpeg: ffmpeg
+  ffprobe: ffprobe
+  exiftool: exiftool

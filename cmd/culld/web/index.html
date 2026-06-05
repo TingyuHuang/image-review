@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111317">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>cull · 照片挑選</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">cull</div>
+  <nav class="tabs">
+    <button data-state="pending" class="active">待審</button>
+    <button data-state="kept">保留</button>
+    <button data-state="rejected">已移除</button>
+  </nav>
+  <div class="stats" id="stats"></div>
+  <div class="actions">
+    <button id="undoBtn" title="復原 (U)">↶ 復原</button>
+  </div>
+</header>
+
+<main id="grid" class="grid"></main>
+
+<div id="loupe" class="loupe hidden">
+  <img id="loupeImg" alt="">
+  <div id="loupeInfo" class="loupe-info"></div>
+  <div id="similarStrip" class="similar-strip"></div>
+  <div class="loupe-actions">
+    <button data-act="keep">保留 (K)</button>
+    <button data-act="skip">略過 (S)</button>
+    <button data-act="remove" class="danger">移除 (X)</button>
+    <button data-act="close">關閉 (Esc)</button>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<div class="help">K 保留 · S 略過 · X 移除 · ←→ 換張 · Enter 放大 · U 復原</div>
+<script src="/app.js"></script>
+</body>
+</html>
