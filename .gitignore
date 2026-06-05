@@ -1,0 +1,8 @@
+/bin/
+/var/
+*.db
+*.db-wal
+*.db-shm
+config.yaml
+/cache/
+.DS_Store

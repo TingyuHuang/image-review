@@ -1,0 +1,23 @@
+# systemd unit for self-hosting cull. Install to /etc/systemd/system/culld.service
+# Adjust User/paths, then: systemctl daemon-reload && systemctl enable --now culld
+[Unit]
+Description=cull photo-culling service
+After=network.target
+
+[Service]
+Type=simple
+User=photos
+Group=photos
+ExecStart=/usr/local/bin/culld -config /etc/cull/config.yaml
+Restart=on-failure
+RestartSec=3
+
+# Hardening: only allow writes where needed.
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+NoNewPrivileges=true
+ReadWritePaths=/srv/photos /var/cache/cull
+
+[Install]
+WantedBy=multi-user.target
